@@ -6,11 +6,17 @@
   /* The two rules from DSH's AppFrame.module.css that this plugin must tame. */
   #frame { display: grid; grid-template-columns: 260px minmax(480px, 1fr) minmax(0px, 0px); height: 60px; overflow: hidden; }
   #frame[data-animating] { transition: grid-template-columns 300ms ease-in-out; }
-  #chat { grid-column: 2; background: #eee; }
+  #center { grid-column: 2; background: #eee; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  #header, #composer { height: 8px; line-height: 8px; font-size: 6px; overflow: hidden; white-space: nowrap; }
+  #chat { flex: 1; overflow: hidden; }
   #rfake { grid-column: 3; }
 </style>
 <div id="frame" style="grid-template-columns: 260px minmax(480px, 1fr) minmax(0px, 0px)" data-rightbar-collapsed>
-  <div id="chat" data-chat-flow>hello</div>
+  <div id="center">
+    <div id="header">header not chat</div>
+    <div id="chat" data-chat-flow>hello</div>
+    <div id="composer">composer not chat</div>
+  </div>
   <div id="rfake"></div>
 </div>
 <pre id="out">pending</pre>
@@ -19,9 +25,17 @@
 <script>
 (async () => {
   const frame = document.getElementById('frame')
+  const center = document.getElementById('center')
+  const header = document.getElementById('header')
+  const composer = document.getElementById('composer')
   const chat = document.getElementById('chat')
   const out = []
   const wait = (ms) => new Promise(r => setTimeout(r, ms))
+  const effectiveOpacity = (el) => {
+    let value = 1
+    for (let node = el; node && node !== frame; node = node.parentElement) value *= Number(getComputedStyle(node).opacity)
+    return String(value)
+  }
   const state = (label) => out.push({
     label,
     id: window.__def && window.__def.id,
@@ -31,7 +45,10 @@
     animating: frame.hasAttribute('data-animating'),
     collapsed: frame.hasAttribute('data-rightbar-collapsed'),
     grid: getComputedStyle(frame).gridTemplateColumns,
-    opacity: getComputedStyle(chat).opacity,
+    opacity: effectiveOpacity(chat),
+    headerOpacity: effectiveOpacity(header),
+    composerOpacity: effectiveOpacity(composer),
+    filter: getComputedStyle(center).filter,
     duration: getComputedStyle(frame).transitionDuration,
     property: getComputedStyle(frame).transitionProperty,
     stylePresent: !!document.getElementById('dsh-sidebar-lag-fix'),
@@ -79,13 +96,31 @@
   frame.style.gridTemplateColumns = wide
   frame.removeAttribute('data-rightbar-collapsed')
   frame.setAttribute('data-animating', '')
-  await wait(60); state('rapid open +60ms')
+  await wait(20); state('rapid open +20ms')
   frame.style.gridTemplateColumns = small
   frame.setAttribute('data-rightbar-collapsed', '')
   await wait(30); state('rapid close +30ms')
   await wait(300); state('rapid close +330ms')
   frame.removeAttribute('data-animating')
   await wait(30)
+
+  // Slow fade: a fixed 200ms timer would give the width back while opacity is
+  // still mid-flight. The old width must stay held until opacity really is 0.
+  center.style.transitionDuration = '450ms'
+  frame.style.gridTemplateColumns = wide
+  frame.removeAttribute('data-rightbar-collapsed')
+  frame.setAttribute('data-animating', '')
+  await wait(260); state('slow open +260ms')
+  await wait(300); state('slow open +560ms')
+  await wait(450); state('slow open +1010ms')
+  center.style.transitionDuration = ''
+  await wait(400); state('slow settled')
+
+  // Close again so disposal is checked on the original collapsed layout.
+  frame.style.gridTemplateColumns = small
+  frame.setAttribute('data-rightbar-collapsed', '')
+  frame.setAttribute('data-animating', '')
+  await wait(700)
 
   for (const cleanup of cleanups) cleanup()
   await wait(30); state('disposed')

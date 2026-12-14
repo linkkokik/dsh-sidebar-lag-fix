@@ -143,18 +143,24 @@ try {
   const close30 = row('close +30ms')
   const close730 = row('close +730ms')
   const left = row('left toggle +30ms')
-  const rapidOpen = row('rapid open +60ms')
+  const rapidOpen = row('rapid open +20ms')
   const rapidClose = row('rapid close +30ms')
   const rapidSettled = row('rapid close +330ms')
+  const slow260 = row('slow open +260ms')
+  const slow1010 = row('slow open +1010ms')
+  const slowSettled = row('slow settled')
   const disposed = row('disposed')
 
-  check(result.length === 13, 'expected 13 state records, got ' + result.length)
+  check(result.length === 17, 'expected 17 state records, got ' + result.length)
   check(result.every((entry) => entry.id === pkg.name), 'client module id must equal package name')
 
   check(seeded.hold === false && seeded.fade === null && seeded.marker === false && seeded.animating === false,
     'seeded closed should be untouched')
   check(seeded.collapsed === true && seeded.opacity === '1' && seeded.stylePresent === true,
     'seeded closed should have opacity 1 and the style installed')
+  check(seeded.headerOpacity === '1' && seeded.composerOpacity === '1',
+    'seeded closed should leave non-chat center content untouched')
+  check(seeded.filter === 'none', 'seeded closed should not blur the center')
 
   const smallGrid = seeded.grid
   const wideGrid = open650.grid
@@ -165,14 +171,22 @@ try {
   check(open30.grid === smallGrid && open30.duration === '0.001s' && open30.property === 'grid-template-columns',
     'opening should still show the old grid width with the 1ms track override')
   check(num(open30.opacity) > 0 && num(open30.opacity) < 1, 'opening should be mid-fade at +30ms')
-  check(open120.hold === true && open120.fade === 'out' && num(open120.opacity) <= 0.02 && open120.grid === smallGrid,
-    'opening should be fully transparent and still on the old grid at +120ms')
+  const open120StillOut = open120.fade === 'out'
+  check((open120StillOut && num(open120.opacity) <= 0.02 &&
+    (open120.hold ? open120.grid === smallGrid : open120.grid === wideGrid)) ||
+    (open120.fade === 'in' && open120.grid === wideGrid),
+    'opening should be invisible at +120ms (old width while held, new width after release)')
+  check(!open120StillOut || (num(open120.headerOpacity) <= 0.02 && num(open120.composerOpacity) <= 0.02),
+    'the whole center column, not just chat text, must fade out')
+  check(!open120StillOut || open120.filter === 'blur(4px)',
+    'opening should blur the whole center column while it is transparent')
   check(open230.hold === false && open230.fade === 'in' && open230.grid === wideGrid,
     'opening should release the hold and show the new grid at +230ms')
-  check(open350.fade === 'in' && num(open350.opacity) > 0.05 && num(open350.opacity) < 1 && open350.grid === wideGrid,
-    'opening should be fading the new layout in at +350ms')
+  check(open350.fade === null && open350.opacity === '1' && open350.grid === wideGrid,
+    'opening should already be settled at +350ms with the faster timing')
   check(open650.fade === null && open650.opacity === '1' && open650.hold === false && open650.marker === false &&
-    open650.animating === false && open650.grid === wideGrid, 'opening should be settled at +650ms')
+    open650.animating === false && open650.grid === wideGrid && num(open650.headerOpacity) === 1 &&
+    num(open650.composerOpacity) === 1 && open650.filter === 'none', 'opening should be settled at +650ms')
 
   check(close30.hold === true && close30.fade === 'out' && close30.grid === wideGrid &&
     num(close30.opacity) < 1, 'closing should start the same fade-through')
@@ -188,9 +202,17 @@ try {
   check(rapidOpen.hold === true && rapidOpen.fade === 'out' && rapidOpen.marker === true,
     'rapid open should begin the hold')
   check(rapidClose.hold === false && rapidClose.fade === null && rapidClose.opacity === '1' &&
-    rapidClose.grid === smallGrid && rapidClose.duration === '0.001s', 'a second toggle must cancel the hold')
+    rapidClose.grid === smallGrid && rapidClose.marker === false && rapidClose.duration === '0.3s',
+    'a second toggle must cancel the hold and release the 1ms snap override when the grid did not change')
   check(rapidSettled.hold === false && rapidSettled.fade === null && rapidSettled.opacity === '1' &&
     rapidSettled.grid === smallGrid, 'rapid toggle must leave no fade state behind')
+
+  check(slow260.hold === true && slow260.grid === smallGrid && slow260.fade === 'out',
+    'slow fade: the old width must stay held while the fade-out is still running')
+  check(slow1010.hold === false && slow1010.grid === wideGrid && slow1010.fade === null &&
+    slowSettled.hold === false && slowSettled.fade === null && slowSettled.opacity === '1' &&
+    slowSettled.filter === 'none' && slowSettled.grid === wideGrid,
+    'slow fade: the width release must wait until the center is fully transparent, then settle clean')
 
   check(disposed.stylePresent === false && disposed.hold === false && disposed.fade === null &&
     disposed.marker === false && disposed.opacity === '1' && disposed.grid === smallGrid,

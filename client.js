@@ -5,9 +5,25 @@ window.__ModuleLoader__.load({
     const marker = 'data-dsh-rightbar-snap'
     const holdAttr = 'data-dsh-rightbar-hold'
     const fadeAttr = 'data-dsh-rightbar-fade'
+    const fadeRootAttr = 'data-dsh-rightbar-fade-root'
     const oldGridVar = '--dsh-sidebar-old-grid'
-    const HOLD_MS = 200
-    const FADE_IN_MS = 180
+    // No extra hold after the fade-out: the width is given back as soon as
+    // the center is actually transparent, so the blank period stays short.
+    const HOLD_MS = 0
+    const FADE_OUT_MS = 60
+    const FADE_IN_MS = 120
+    const BLUR_PX = 4
+    // If the fade-out transition never reaches full transparency (for example
+    // a future DSH overrides the styles), give the width back instead of
+    // holding the old grid forever.
+    const FADE_OUT_MAX_MS = 800
+    // DSH folds the extra view tabs in a ResizeObserver -> startTransition
+    // after the width changes. Give that work a bounded amount of time to
+    // finish before showing the center again.
+    const LAYOUT_SETTLE_MAX_MS = 300
+    // Give the ResizeObserver -> startTransition commit a moment to land even
+    // when the tab count does not change visibly before fading back in.
+    const LAYOUT_SETTLE_MIN_MS = 50
 
     const css = [
       '/* Only a right-sidebar toggle gets the snap marker. The left sidebar keeps',
@@ -23,20 +39,23 @@ window.__ModuleLoader__.load({
       `[${holdAttr}] {`,
       `  grid-template-columns: var(${oldGridVar}) !important;`,
       '}',
-      `[${fadeAttr}] [data-chat-flow] {`,
-      '  will-change: opacity;',
+      `[${fadeAttr}] [${fadeRootAttr}] {`,
+      '  will-change: opacity, filter;',
       '}',
-      `[${fadeAttr}="out"] [data-chat-flow] {`,
+      `[${fadeAttr}="out"] [${fadeRootAttr}] {`,
       '  opacity: 0;',
-      '  transition: opacity 90ms ease-out;',
+      `  filter: blur(${BLUR_PX}px);`,
+      `  transition: opacity ${FADE_OUT_MS}ms ease-out, filter ${FADE_OUT_MS}ms ease-out;`,
       '}',
-      `[${fadeAttr}="in"] [data-chat-flow] {`,
+      `[${fadeAttr}="in"] [${fadeRootAttr}] {`,
       '  opacity: 1;',
-      `  transition: opacity ${FADE_IN_MS}ms ease-in;`,
+      '  filter: blur(0);',
+      `  transition: opacity ${FADE_IN_MS}ms ease-in, filter ${FADE_IN_MS}ms ease-in;`,
       '}',
       '@media (prefers-reduced-motion: reduce) {',
-      `  [${fadeAttr}] [data-chat-flow] {`,
+      `  [${fadeAttr}] [${fadeRootAttr}] {`,
       '    opacity: 1;',
+      '    filter: none;',
       '    transition: none;',
       '    will-change: auto;',
       '  }',
@@ -49,7 +68,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => {
           const previous = document.getElementById(styleId)
           if (previous) previous.remove()
-          for (const attr of [marker, holdAttr, fadeAttr]) {
+          for (const attr of [marker, holdAttr, fadeAttr, fadeRootAttr]) {
             for (const stale of document.querySelectorAll(`[${attr}]`)) stale.removeAttribute(attr)
           }
 
@@ -70,6 +89,29 @@ window.__ModuleLoader__.load({
             const match = text.match(/(?:^|;)\s*grid-template-columns\s*:\s*([^;]+)/i)
             return match ? match[1].trim() : ''
           }
+          const normalizeGrid = (text) => typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : ''
+          // The whole center column reflows with the grid, not just the chat
+          // text: header, view tabs, progress strip and composer shift too.
+          // The center column is the frame's direct child that contains the
+          // chat flow; fade all of it so nothing visibly moves except the slide.
+          const fadeRootFor = (frame) => {
+            const flow = frame.querySelector('[data-chat-flow]')
+            if (!flow) return null
+            let node = flow
+            while (node.parentElement && node.parentElement !== frame) node = node.parentElement
+            return node.parentElement === frame ? node : null
+          }
+          // DSH folds the view tabs from the available row width (see
+          // ConversationSessionHeader in dsh-client-ui-conversation). While
+          // the count is still above that limit, a startTransition update is
+          // pending and the center must stay invisible.
+          const tabsFit = (root) => {
+            const list = root.querySelector('[data-conversation-tabs]')
+            const row = list?.parentElement
+            if (!list || !row) return true
+            const limit = Math.max(1, Math.floor((Math.round(row.getBoundingClientRect().width) - 48) / 120))
+            return list.children.length <= limit
+          }
 
           let held = null
           const cancelHold = () => {
@@ -80,40 +122,67 @@ window.__ModuleLoader__.load({
             if (state.raf) cancelAnimationFrame(state.raf)
             state.frame.removeAttribute(holdAttr)
             state.frame.removeAttribute(fadeAttr)
+            state.fadeRoot.removeAttribute(fadeRootAttr)
             state.frame.style.removeProperty(oldGridVar)
             held = null
           }
 
           const startHold = (frame, oldGrid) => {
             if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-            if (!document.querySelector('[data-chat-flow]')) return
             if (!oldGrid) return
+            const fadeRoot = fadeRootFor(frame)
+            if (!fadeRoot) return
 
-            frame.style.setProperty(oldGridVar, oldGrid)
+            const heldGrid = normalizeGrid(oldGrid)
+            frame.style.setProperty(oldGridVar, heldGrid)
+            fadeRoot.setAttribute(fadeRootAttr, '')
             frame.setAttribute(holdAttr, '')
             frame.setAttribute(fadeAttr, 'out')
 
-            const state = { frame, timer: 0, fadeTimer: 0, raf: 0 }
+            const state = { frame, fadeRoot, timer: 0, fadeTimer: 0, raf: 0, grid: heldGrid, startedAt: performance.now() }
             held = state
-            state.timer = setTimeout(() => {
+            const releaseWhenHidden = () => {
               if (held !== state) return
-              // The conversation is at opacity 0 now: let the single reflow
-              // happen while it is invisible. The 1ms transition still fires
-              // transitionend so DSH clears data-animating normally.
+              // A fixed delay is not enough on a busy main thread: the fade
+              // transition can still be mid-flight when the timer fires. Only
+              // give the width back once the whole center is actually
+              // transparent, otherwise the reflow would be visible.
+              if (Number(getComputedStyle(fadeRoot).opacity) > 0.001) {
+                if (performance.now() - state.startedAt > FADE_OUT_MAX_MS) {
+                  cancelHold()
+                  return
+                }
+                state.raf = requestAnimationFrame(releaseWhenHidden)
+                return
+              }
               frame.removeAttribute(holdAttr)
               frame.style.removeProperty(oldGridVar)
-              state.raf = requestAnimationFrame(() => {
+              // Wait until the view-tab strip stops changing before fading in.
+              // DSH folds overflowed tabs from a ResizeObserver-driven
+              // startTransition after the width change; the fold must land
+              // while the center is still invisible.
+              const settleStartedAt = performance.now()
+              const waitForTabs = () => {
                 if (held !== state) return
-                state.raf = requestAnimationFrame(() => {
+                const elapsed = performance.now() - settleStartedAt
+                const waitingForFold = !tabsFit(fadeRoot)
+                if ((waitingForFold || elapsed < LAYOUT_SETTLE_MIN_MS) && elapsed < LAYOUT_SETTLE_MAX_MS) {
+                  state.raf = requestAnimationFrame(waitForTabs)
+                  return
+                }
+                frame.setAttribute(fadeAttr, 'in')
+                state.fadeTimer = setTimeout(() => {
                   if (held !== state) return
-                  frame.setAttribute(fadeAttr, 'in')
-                  state.fadeTimer = setTimeout(() => {
-                    if (held !== state) return
-                    frame.removeAttribute(fadeAttr)
-                    held = null
-                  }, FADE_IN_MS + 40)
-                })
-              })
+                  frame.removeAttribute(fadeAttr)
+                  state.fadeRoot.removeAttribute(fadeRootAttr)
+                  held = null
+                }, FADE_IN_MS + 30)
+              }
+              state.raf = requestAnimationFrame(waitForTabs)
+            }
+            state.timer = setTimeout(() => {
+              if (held !== state) return
+              releaseWhenHidden()
             }, HOLD_MS)
           }
 
@@ -138,7 +207,16 @@ window.__ModuleLoader__.load({
               if (held !== null) {
                 // A second toggle arrived mid fade-through: abandon the hold
                 // and let this toggle take the plain 1ms track snap.
+                const wasHolding = frame.hasAttribute(holdAttr)
+                const heldGrid = held.grid
                 cancelHold()
+                // If the toggle arrived while the old width was still held and
+                // the new inline grid is that same width, no track transition
+                // can start. Drop the 1ms marker so a following left-sidebar
+                // toggle keeps DSH's native easing.
+                if (wasHolding && normalizeGrid(frame.style.gridTemplateColumns) === heldGrid) {
+                  frame.removeAttribute(marker)
+                }
               } else {
                 startHold(frame, gridFromStyleText(oldStyles.get(frame)) || lastGrid.get(frame))
               }
@@ -172,7 +250,7 @@ window.__ModuleLoader__.load({
           return () => {
             cancelHold()
             observer.disconnect()
-            for (const attr of [marker, holdAttr, fadeAttr]) {
+            for (const attr of [marker, holdAttr, fadeAttr, fadeRootAttr]) {
               for (const el of document.querySelectorAll(`[${attr}]`)) el.removeAttribute(attr)
             }
             style.remove()
