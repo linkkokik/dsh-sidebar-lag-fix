@@ -1,0 +1,3 @@
+- insert:
+    - id: sidebar-lag-fix
+      name: 'dsh-sidebar-lag-fix'

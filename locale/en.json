@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Smooth right sidebar open and close",
+    "description": "When the right task-tree sidebar opens or closes, the conversation fades out, is re-laid out once at the new width while invisible, then fades back in. The panel keeps its own slide in both directions and the left sidebar keeps its native transition, so no text wrapping is seen changing mid-animation."
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "name": "dsh-sidebar-lag-fix",
+  "version": "1.2.0",
+  "type": "module",
+  "description": "解决了打开侧边栏略微卡顿的问题：右侧任务树侧边栏开合时淡出 → 重排 → 淡入，左侧栏保持原生过渡。",
+  "license": "MIT",
+  "author": "linkkokik",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/linkkokik/dsh-sidebar-lag-fix.git"
+  },
+  "homepage": "https://github.com/linkkokik/dsh-sidebar-lag-fix#readme",
+  "bugs": {
+    "url": "https://github.com/linkkokik/dsh-sidebar-lag-fix/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "sidebar",
+    "animation"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node tests/run-browser-test.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

@@ -1,0 +1,90 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>dsh-sidebar-lag-fix behavior test</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  /* The two rules from DSH's AppFrame.module.css that this plugin must tame. */
+  #frame { display: grid; grid-template-columns: 260px minmax(480px, 1fr) minmax(0px, 0px); height: 60px; overflow: hidden; }
+  #frame[data-animating] { transition: grid-template-columns 300ms ease-in-out; }
+  #chat { grid-column: 2; background: #eee; }
+  #rfake { grid-column: 3; }
+</style>
+<div id="frame" style="grid-template-columns: 260px minmax(480px, 1fr) minmax(0px, 0px)" data-rightbar-collapsed>
+  <div id="chat" data-chat-flow>hello</div>
+  <div id="rfake"></div>
+</div>
+<pre id="out">pending</pre>
+<script>window.__ModuleLoader__ = { load(def) { window.__def = def } }</script>
+<script src="../client.js"></script>
+<script>
+(async () => {
+  const frame = document.getElementById('frame')
+  const chat = document.getElementById('chat')
+  const out = []
+  const wait = (ms) => new Promise(r => setTimeout(r, ms))
+  const state = (label) => out.push({
+    label,
+    id: window.__def && window.__def.id,
+    hold: frame.hasAttribute('data-dsh-rightbar-hold'),
+    fade: frame.getAttribute('data-dsh-rightbar-fade'),
+    marker: frame.hasAttribute('data-dsh-rightbar-snap'),
+    animating: frame.hasAttribute('data-animating'),
+    collapsed: frame.hasAttribute('data-rightbar-collapsed'),
+    grid: getComputedStyle(frame).gridTemplateColumns,
+    opacity: getComputedStyle(chat).opacity,
+    duration: getComputedStyle(frame).transitionDuration,
+    property: getComputedStyle(frame).transitionProperty,
+    stylePresent: !!document.getElementById('dsh-sidebar-lag-fix'),
+  })
+  // Stand in for AppFrame's transitionend listener, which clears data-animating.
+  frame.addEventListener('transitionend', (e) => {
+    if (e.target === frame && e.propertyName === 'grid-template-columns') frame.removeAttribute('data-animating')
+  })
+  const cleanups = []
+  const ctx = { effect(fn) { cleanups.push(fn()) } }
+  window.__def.factory().apply(ctx)
+  await wait(30); state('seeded closed')
+  const small = '260px minmax(480px, 1fr) minmax(0px, 0px)'
+  const wide = '260px minmax(480px, 1fr) minmax(0px, 300px)'
+
+  // Right sidebar opens: React writes the new inline grid and both attrs in one commit.
+  frame.style.gridTemplateColumns = wide
+  frame.removeAttribute('data-rightbar-collapsed')
+  frame.setAttribute('data-animating', '')
+  await wait(30); state('open +30ms')
+  await wait(90); state('open +120ms')
+  await wait(110); state('open +230ms')
+  await wait(120); state('open +350ms')
+  await wait(300); state('open +650ms')
+
+  // Right sidebar closes.
+  frame.style.gridTemplateColumns = small
+  frame.setAttribute('data-rightbar-collapsed', '')
+  frame.setAttribute('data-animating', '')
+  await wait(30); state('close +30ms')
+  await wait(700); state('close +730ms')
+
+  // Left sidebar toggles: only data-animating changes; rightbar state stays collapsed.
+  frame.setAttribute('data-animating', '')
+  await wait(30); state('left toggle +30ms')
+  frame.removeAttribute('data-animating')
+  await wait(30)
+
+  // Rapid rightbar open then close while the hold is active.
+  frame.style.gridTemplateColumns = wide
+  frame.removeAttribute('data-rightbar-collapsed')
+  frame.setAttribute('data-animating', '')
+  await wait(60); state('rapid open +60ms')
+  frame.style.gridTemplateColumns = small
+  frame.setAttribute('data-rightbar-collapsed', '')
+  await wait(30); state('rapid close +30ms')
+  await wait(300); state('rapid close +330ms')
+  frame.removeAttribute('data-animating')
+  await wait(30)
+
+  for (const cleanup of cleanups) cleanup()
+  await wait(30); state('disposed')
+  document.getElementById('out').textContent = JSON.stringify(out, null, 1)
+  window.__testResult = out
+})().catch(e => { document.getElementById('out').textContent = 'ERROR ' + e.stack; window.__testResult = { error: String(e.stack) } })
+</script>
