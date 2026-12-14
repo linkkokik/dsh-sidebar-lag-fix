@@ -65,6 +65,11 @@ window.__ModuleLoader__.load({
           for (const frame of document.querySelectorAll('div[style*="grid-template-columns"]')) {
             lastGrid.set(frame, frame.style.gridTemplateColumns)
           }
+          const gridFromStyleText = (text) => {
+            if (typeof text !== 'string') return ''
+            const match = text.match(/(?:^|;)\s*grid-template-columns\s*:\s*([^;]+)/i)
+            return match ? match[1].trim() : ''
+          }
 
           let held = null
           const cancelHold = () => {
@@ -79,10 +84,9 @@ window.__ModuleLoader__.load({
             held = null
           }
 
-          const startHold = (frame) => {
+          const startHold = (frame, oldGrid) => {
             if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
             if (!document.querySelector('[data-chat-flow]')) return
-            const oldGrid = lastGrid.get(frame)
             if (!oldGrid) return
 
             frame.style.setProperty(oldGridVar, oldGrid)
@@ -115,10 +119,14 @@ window.__ModuleLoader__.load({
 
           const observer = new MutationObserver((records) => {
             const collapsedFrames = new Set()
+            const oldStyles = new Map()
             for (const record of records) {
               const target = record.target
               if (!(target instanceof HTMLElement)) continue
               if (record.attributeName === 'data-rightbar-collapsed') collapsedFrames.add(target)
+              if (record.attributeName === 'style' && record.oldValue && !oldStyles.has(target)) {
+                oldStyles.set(target, record.oldValue)
+              }
             }
 
             for (const frame of collapsedFrames) {
@@ -132,7 +140,7 @@ window.__ModuleLoader__.load({
                 // and let this toggle take the plain 1ms track snap.
                 cancelHold()
               } else {
-                startHold(frame)
+                startHold(frame, gridFromStyleText(oldStyles.get(frame)) || lastGrid.get(frame))
               }
             }
 
@@ -157,6 +165,7 @@ window.__ModuleLoader__.load({
           observer.observe(document.documentElement, {
             attributes: true,
             attributeFilter: ['data-animating', 'data-rightbar-collapsed', 'style'],
+            attributeOldValue: true,
             subtree: true,
           })
 

@@ -42,7 +42,12 @@
   })
   const cleanups = []
   const ctx = { effect(fn) { cleanups.push(fn()) } }
+  // Simulate a fresh page: the plugin applies before AppFrame exists, so its
+  // startup cache cannot know the first frame's old grid width.
+  const frameParent = frame.parentElement
+  frame.remove()
   window.__def.factory().apply(ctx)
+  frameParent.appendChild(frame)
   await wait(30); state('seeded closed')
   const small = '260px minmax(480px, 1fr) minmax(0px, 0px)'
   const wide = '260px minmax(480px, 1fr) minmax(0px, 300px)'
