@@ -87,6 +87,10 @@ node tests/run-browser-test.mjs
 | `tests/behavior.html` | 行为测试页面 |
 | `tests/run-browser-test.mjs` | Headless Chrome 测试运行器 |
 
+## 更新记录
+
+见 [CHANGELOG.md](./CHANGELOG.md)。当前版本为 **v1.2.7**：整栏淡出 + 4px 高斯模糊、等真正透明再重排、视图标签栏同步，以及更短的白屏时间。
+
 ## 致谢 / 参考
 
 - DSH 上游的 [折叠侧栏控制栏设计记录](https://github.com/deepseek-ai/deepseek-harness/blob/8bd073392eef6f54e921a093b95076248eb08cbb/.agents/notes/archived/bug-fix/2026-07-22-collapsed-sidebar-control-rail.md) 里，左侧栏就采用了“冻结内容宽度 + 淡出，滑动过程中不重排”的思路；本插件把同样的思路用于右侧任务树栏造成的**中栏**重排。
