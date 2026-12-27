@@ -1,5 +1,11 @@
 # 更新记录
 
+## v1.3.0 — 2026-12-27
+
+- 适配 DSH 0.4.0-rc.1（Desktop / Web 客户端）。`engines.dsh` 从 `>=0.3.0-rc.1 <0.4.0-0` 改为 `^0.4.0-rc.1`，DSH 不再因版本不兼容跳过本插件。
+- 核对 0.4.0-rc.1 布局源码：右栏轨道过渡仍是 `grid-template-columns`，`data-animating`、`data-rightbar-collapsed`、`data-chat-flow`、`data-conversation-tabs`、`data-sidebar-right-expand` / `data-sidebar-right-toggle` 均保留；标签栏折叠仍是 `floor((行宽 - 48) / 120)`，`data-conversation-tabs` 仍指向标签列表。
+- 行为测试继续以 0.4.0 的 `minmax(0px, Npx)` 右栏轨道结构覆盖右栏开合淡出/模糊、左栏原生缓动、快速连点与卸载清理。
+
 ## v1.2.7 — 2026-12-15
 
 - 淡出范围从对话文字扩大到**整个中心栏**（标题、视图标签、对话文字、进度条、输入框等），重排完成后再统一淡入。

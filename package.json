@@ -1,6 +1,6 @@
 {
   "name": "dsh-sidebar-lag-fix",
-  "version": "1.2.7",
+  "version": "1.3.0",
   "type": "module",
   "description": "解决了打开侧边栏略微卡顿的问题：右侧任务树侧边栏开合时淡出 → 重排 → 淡入，左侧栏保持原生过渡。",
   "license": "MIT",
@@ -40,7 +40,7 @@
     "test": "node tests/run-browser-test.mjs"
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {

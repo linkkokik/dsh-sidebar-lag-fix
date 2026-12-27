@@ -41,9 +41,9 @@ dsh plugin --profile web add github:linkkokik/dsh-sidebar-lag-fix
 
 ## 兼容性
 
-- 已在 **DSH Desktop 0.3.0-rc.2 / Windows 10** 上实测可用。
-- `engines.dsh` 声明为 `>=0.3.0-rc.1 <0.4.0-0`。
-- 依赖 DSH Web 客户端当前的几个内部 DOM 标记：`data-animating`、`data-rightbar-collapsed`、`data-chat-flow`、`data-sidebar-right-expand`、`data-sidebar-right-toggle`。上游如果改名，插件可能退回普通行为或需要更新，停用即可。
+- 已在 **DSH Desktop 0.4.0-rc.1 / Windows 10** 上实测可用。
+- `engines.dsh` 声明为 `^0.4.0-rc.1`（接受 0.4.0-rc.1、0.4.0 及 0.4.x）。
+- 依赖 DSH Web 客户端当前的几个内部 DOM 标记：`data-animating`、`data-rightbar-collapsed`、`data-chat-flow`、`data-conversation-tabs`，以及三列框架上的内联 `grid-template-columns`。上游如果改名，插件可能退回普通行为或需要更新，停用即可。
 - 不修改 `app.asar`，不依赖系统“动画效果”开关。
 
 ## 行为说明
@@ -89,7 +89,7 @@ node tests/run-browser-test.mjs
 
 ## 更新记录
 
-见 [CHANGELOG.md](./CHANGELOG.md)。当前版本为 **v1.2.7**：整栏淡出 + 4px 高斯模糊、等真正透明再重排、视图标签栏同步，以及更短的白屏时间。
+见 [CHANGELOG.md](./CHANGELOG.md)。当前版本为 **v1.3.0**：适配 DSH 0.4.0-rc.1，保留整栏淡出 + 4px 高斯模糊、等真正透明再重排、视图标签栏同步与更短的白屏时间。
 
 ## 致谢 / 参考
 
